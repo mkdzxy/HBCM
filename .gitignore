@@ -1,0 +1,157 @@
+# ============================================================================
+#  .gitignore for github.com/mkdzxy/HBCM
+#  Revised against the actual project tree (6.4 GB, 2026-08-21).
+#  Save as `.gitignore` at the repository root.
+#
+#  Patterns use `**/` prefixes because the real tree nests things several
+#  levels deep under "Real data analysis/BHA2 ROI391 Yeo17 Standardized/".
+#  A root-anchored pattern would silently miss them.
+# ============================================================================
+
+
+# --- SIZE: the four files that make this repository impossible --------------
+# chain1 2.2G, chain2 2.2G. GitHub hard-rejects anything over 100 MB.
+**/results_bayesian_model/
+
+# processed_data.mat is 344 MB AND is derived per-subject LEMON data.
+# Excluded for both reasons - see the DATA block.
+**/processed_data_391roi_yeo17networks_standard/
+
+
+# --- ARCHIVE: 1.65+ GB, and actively dangerous to publish -------------------
+# Contains mcmc_results_PRE_CORRECTION_2025-12-11.mat (1.5 GB) and
+# superseded_scripts/. The response letter states that all results were
+# regenerated with the corrected Polya-Gamma implementation. Shipping the
+# pre-correction outputs and the superseded code next to that claim invites a
+# reviewer to open the wrong file.
+archive/
+
+
+# --- Remaining .mat files ---------------------------------------------------
+# Blanket exclusion, with the benchmark inputs re-admitted below.
+*.mat
+
+# KEEP: synthetic benchmark inputs consumed by run_hbcm_grid. ~688 KB each,
+# ~14 MB for the set. Shipping them lets a reviewer run the grid without
+# regenerating, and lets them verify directly that random_snr03/05/08 contain
+# identical z_data and x_data, as RUN_ORDER.md 3.1 states.
+!**/gnn_benchmarks/
+!**/gnn_benchmarks/*.mat
+
+# Before committing, confirm nothing else large slipped through:
+#   find . -name '*.mat' -size +5M -not -path './archive/*'
+
+
+# --- DATA: subject-level neuroimaging ---------------------------------------
+# Derived from MPI-LEMON. Check the LEMON data use terms before publishing any
+# per-subject product. The manuscript already cites the NITRC source, so
+# excluding these costs nothing.
+**/iPA_391/
+**/ts_sub-*.txt
+*.nii
+*.nii.gz
+
+# KEEP: the NeuroSynth topic-map cache. RUN_ORDER.md 0 argues for shipping it:
+# with the cache present the decoding analysis runs on nibabel alone and needs
+# neither NiMARE nor the remote Neurosynth service. 37 files, ~15 MB.
+!**/neurosynth_data/topic_maps/
+!**/neurosynth_data/topic_maps/**
+
+# DECIDE: the raw NeuroSynth v7 download (~7 MB across three files:
+# coordinates.tsv.gz, metadata.tsv.gz, LDA50 features.npz). Not needed if the
+# topic-map cache ships, since the cache is what the analysis reads. Uncomment
+# to exclude, or leave commented to ship the full provenance chain.
+# **/neurosynth_data/neurosynth/
+
+
+# --- Logs and scratch --------------------------------------------------------
+*.log
+*.out
+*.tmp
+scratch/
+tmp/
+temp/
+old/
+deprecated/
+*_old.*
+*_backup.*
+
+# file_inventory.tsv (1.9 MB at root) is a working artefact and may embed
+# absolute paths. Inspect before deciding: head -3 file_inventory.tsv
+file_inventory.tsv
+
+# 5 .zip files somewhere in the tree - locate and judge before committing:
+#   find . -name '*.zip' -not -path './archive/*'
+*.zip
+
+
+# --- MATLAB ------------------------------------------------------------------
+*.asv
+*.m~
+*.autosave
+*.mex*
+slprj/
+sccprj/
+codegen/
+octave-workspace
+
+# Machine-specific paths to inputs that are NOT redistributed here (the
+# MPI-LEMON iPA_391 directory, the Yeo 2011 atlas, BrainNet Viewer). Created by
+# copying hbcm_local_paths_TEMPLATE.m, which IS committed. Excluding this is
+# what keeps absolute paths out of the repository.
+hbcm_local_paths.m
+
+
+# --- Python ------------------------------------------------------------------
+# Project venvs are named <name>_env (e.g. neurosynth_env). RUN_ORDER.md §0
+# documents recreating them; they must never be committed.
+**/*_env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+.pytest_cache/
+!**/requirements.lock.txt
+
+
+# --- R -----------------------------------------------------------------------
+.Rhistory
+.RData
+.Rproj.user/
+.Ruserdata
+*.Rproj
+!R_sessionInfo.txt
+
+
+# --- macOS and editors -------------------------------------------------------
+# 9 .DS_Store files in the tree
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+.idea/
+.vscode/
+*.swp
+
+
+# ============================================================================
+#  COMMITTED DELIBERATELY
+#
+#  41 .csv    Derived results. The highest-value content here: they let a
+#             reviewer regenerate every figure in seconds rather than running
+#             41 hours of MCMC. Check any per-subject CSV against the DATA
+#             block first.
+#  39 .m      MATLAB pipeline, including HierarchicalSpikeSlab_MCMC.m at root
+#             (155 KB) - RUN_ORDER.md requires exactly one copy on the path.
+#             Also hbcm_paths.m and hbcm_local_paths_TEMPLATE.m; the template
+#             ships, the edited hbcm_local_paths.m does not.
+#  15 .py     GNN and autoencoder baselines, NeuroSynth decoding, Figure 4.
+#   3 .R      Figure scripts.
+#   3 .md     Including RUN_ORDER.md, which all three availability statements
+#             promise.
+#     .txt    R_sessionInfo.txt and requirements.lock.txt.
+#     figures Final PNG/PDF outputs.
+# ============================================================================

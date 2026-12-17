@@ -1,2 +1,0 @@
-n_subjects_total,n_subjects_per_group,G_weak,G_strong,mean_corr_weak,mean_corr_strong,mean_corr_between,cohens_d,p_ttest,clustering_accuracy,ari,test_passed,n_criteria_passed,mean_coupling_weak,mean_coupling_strong,std_coupling_weak,std_coupling_strong
-30,15,0.5,1.2,0.0161052714899549,0.227441593918126,-0.0152938652906024,25.4035462567153,0,1,1,1,4,0.0013513868208897,0.776152390332751,0.00400996109558937,0.0429463134541338

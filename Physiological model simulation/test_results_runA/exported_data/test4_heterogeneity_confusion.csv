@@ -1,5 +1,0 @@
-true_label,predicted_label,count,true_group,predicted_group,percentage
-1,1,15,Weak,Weak,100
-1,2,0,Weak,Strong,0
-2,1,0,Strong,Weak,0
-2,2,15,Strong,Strong,100

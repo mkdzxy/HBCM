@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/jwindle/BayesLogit",
+  "commit": "0e49d3ce366baf1e862c783b47c158510c3d2a48",
+  "files": {
+    "src/PolyaGamma.cpp": "8683c155fa71060187d8b5cc76128460bfcbdc17afd231f493e24fd87f250f24",
+    "src/PolyaGamma.h": "226bcd26bee93f152f76149897456a9ef93098d002ab769074d2b55c54418160",
+    "COPYING": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  }
+}

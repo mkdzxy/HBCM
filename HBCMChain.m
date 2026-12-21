@@ -12,6 +12,7 @@ properties (SetAccess=private)
     accepted
     proposed
     cache_audit=struct()
+    kernel
 end
 methods
     function obj=HBCMChain(z,x,network,varargin)
@@ -26,7 +27,14 @@ methods
         addParameter(p,'JointAlphaGP',true,@(v)islogical(v)&&isscalar(v));
         addParameter(p,'CollapsedGPHyper',true,@(v)islogical(v)&&isscalar(v));
         addParameter(p,'HyperStep',[1.2 .7],@(v)isnumeric(v)&&numel(v)==2&&all(isfinite(v))&&all(v>0));
+        addParameter(p,'FusedKernel',true,@(v)islogical(v)&&isscalar(v));
         parse(p,varargin{:}); c=p.Results;
+        % Preserve the arithmetic used for each dataset in the paper.
+        if c.FusedKernel
+            obj.kernel = @matern32_fused_mex;
+        else
+            obj.kernel = @matlabKernel;
+        end
         assert(~c.CollapsedGPHyper||c.JointAlphaGP,'Collapsed GP block requires joint alpha/GP draw');
         assert(strcmp(c.Mode,'full') && c.JointAlphaGP && c.CollapsedGPHyper);
         assert(isfinite(c.Upper)&&c.Upper>0&&c.Nugget>0&&c.EllStep>0);
@@ -92,8 +100,18 @@ methods
                 else
                     ks=RandStream('mt19937ar','Seed',c.KnotSeed+b);
                     starts=unique_x(randperm(ks,numel(unique_x),m));
-                    [~,knot]=kmeans(xv,m,'Start',starts(:),'Replicates',1, ...
-                        'MaxIter',1000,'EmptyAction','error');
+                    args = {'Start',starts(:),'Replicates',1,'MaxIter',1000};
+                    try
+                        [~,knot]=kmeans(xv,m,args{:},'EmptyAction','error');
+                    catch ex
+                        if ~contains(ex.message,'Empty cluster created'), rethrow(ex); end
+                        % Repeat the same starts with the benchmark's empty-cluster rule.
+                        prev = rng; reset = onCleanup(@()rng(prev));
+                        rng(c.KnotSeed+b,'twister');
+                        [~,knot]=kmeans(xv,m,args{:},'EmptyAction','singleton');
+                        clear reset
+                    end
+                    assert(numel(unique(knot))==m && all(isfinite(knot)));
                     knot=sort(knot);
                 end
                 obj.knots{b}=knot(:); st.u{b}=zeros(m,1);
@@ -107,7 +125,7 @@ methods
     function sweep(obj)
         d=obj.data; st=obj.state; h=obj.config.prior; rngs=obj.stream;
         assert(obj.config.CollapsedGPHyper&&obj.config.JointAlphaGP,'Fast:Scope');
-        cache=HBCMCache(d.B); % invocation-local; never serialized or reused across sweeps
+        cache=HBCMCache(d.B,obj.kernel); % invocation-local; never serialized or reused across sweeps
         % First condition on the current gamma/mu to update the fixed-target variance.
         st.gamma_var=r2_ig(rngs,h.a_gamma+.5,h.b_gamma+.5*(st.gamma-st.mu).^2,obj.config.Upper);
         % Integrate mu/w/omega for gamma, then restore all three immediately.
@@ -139,7 +157,7 @@ methods
             % No dependent variance update is inserted between these steps.
             [st.ell(b),st.sf2(b),beta,pred_selected,acc]=cost_collapsed_block( ...
                 rngs,st.ell(b),st.sf2(b),xv(w),zv(w),obj.knots{b}, ...
-                st.strong_var(b),st.alpha_var,obj.config.Nugget,h,obj.amplitude_bound(b),obj.config.HyperStep);
+                st.strong_var(b),st.alpha_var,obj.config.Nugget,h,obj.amplitude_bound(b),obj.config.HyperStep,obj.kernel);
             st.alpha(b)=beta(1);st.u{b}=beta(2:end);
             cache.invalidate(b); % immediately after any GP mutation
             obj.proposed(b)=obj.proposed(b)+1;obj.accepted(b)=obj.accepted(b)+acc;
@@ -171,4 +189,9 @@ methods (Static)
     function y=softplus(x), y=max(x,0)+log1p(exp(-abs(x))); end
     function y=logNormal(x,mu,v), y=-.5*log(2*pi*v)-.5*(x-mu).^2./v; end
 end
+end
+
+function cross = matlabKernel(x,knots,ell)
+d = sqrt(3)*abs(x(:)-knots(:)')/ell;
+cross = (1+d).*exp(-d);
 end

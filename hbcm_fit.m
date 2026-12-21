@@ -39,7 +39,8 @@ if any(available(:)==0)
     warning('HBCM:Coverage','Empty reporting sets. P is undefined for affected regions.');
 end
 N = mean(counts/T,2);
-P = mean((counts/T)./available,2);
+result.Pis = (counts/T)./available;
+P = mean(result.Pis,2);
 C = mean(fit/T,2);
 region = table((1:d.N)',network(:),N,P,C,'VariableNames',{'Region','Network','N','P','C'});
 ids = unique(network(:));

@@ -39,6 +39,8 @@ def compare(a, b):
         raise ValueError("Different allocation masks")
     print("Allocation Spearman correlation:", spearmanr(x[valid], y[valid]).statistic,
           file=sys.stderr)
+    print("Median absolute allocation difference:", np.median(np.abs(x[valid] - y[valid])),
+          file=sys.stderr)
     writer = csv.writer(sys.stdout)
     writer.writerow(["parameter", "window", "rhat", "ess_bulk", "ess_tail", "status"])
     for i in range(0, p, 128):

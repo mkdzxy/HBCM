@@ -1,4 +1,4 @@
-function st=cost_subject_update(rngs,d,st,knots,c,cache)
+function st=cost_subject_update(rngs,d,st,knots,c,cache,iteration)
 % Fixed gamma/eta and observation parameters; old w/omega are discarded.
 ls=zeros(size(d.z));lw=zeros(size(d.z));
 for b=1:d.B
@@ -6,7 +6,9 @@ for b=1:d.B
     z=zb(mask);z=z(:);
     if strcmp(c.Mode,'full')
         xv=xb(mask);f=cache.get(b,xv(:),knots{b},st.ell(b),c.Nugget,st.u{b});
-    else,f=zeros(nnz(mask),1);end
+    else
+        f=zeros(nnz(mask),1);
+    end
     strong=zeros(size(mask));weak=zeros(size(mask));
     strong(mask)=HBCMChain.logNormal(z,st.alpha(b)+f,st.strong_var(b));
     weak(mask)=HBCMChain.logNormal(z,0,st.weak_var);
@@ -15,10 +17,10 @@ end
 offset=repmat(st.gamma(d.group)+st.eta,1,d.S);
 h=c.prior;
 [st.zeta,st.zeta_var,st.w,st.omega]=subject_candidate(rngs,st.zeta, ...
-    st.zeta_var,offset,ls,lw,d.mask,h.a_zeta,h.b_zeta,'interwoven');
+    st.zeta_var,offset,ls,lw,d.mask,h.a_zeta,h.b_zeta,'interwoven',c.ModifiedWarmup,iteration);
 end
 
-function [zeta,v,w,omega,info]=subject_candidate(rngs,zeta,v,offset,ls,lw,mask,a,b,method)
+function [zeta,v,w,omega,info]=subject_candidate(rngs,zeta,v,offset,ls,lw,mask,a,b,method,modified,iteration)
 % Interwoven update of participant effects and their variance.
 assert(ismember(method,{'nc_slice','interwoven'}));evals=0;
 if strcmp(method,'interwoven')
@@ -30,9 +32,9 @@ if strcmp(method,'interwoven')
     v=r2_ig(rngs,a+numel(zeta)/2,b+.5*sum(zeta.^2));
 end
 % Discard auxiliaries before the marginal moves in noncentered coordinates.
-u=zeta(:)/sqrt(v);ll=@(z)subject_marginal_loglik(z,offset,ls,lw,mask);
+u=zeta(:)/sqrt(v);ll=@(z)subject_marginal_loglik(z,offset,ls,lw,mask,modified);
 [u,ne]=subject_ess(rngs,u,1,@(q)ll(sqrt(v)*q));evals=evals+ne;
-[rho,nv]=logvariance_slice(rngs,log(v),@(r)variance_logtarget(r,u,ll,a,b));
+[rho,nv]=logvariance_slice(rngs,log(v),@(r)variance_logtarget(r,u,ll,a,b),modified && iteration<=20);
 v=exp(rho);zeta=sqrt(v)*u;
 % Restore auxiliaries immediately; no old augmented values are reused.
 [w,omega]=restore(rngs,zeta,offset,ls,lw,mask);
@@ -57,23 +59,33 @@ while true
 end
 end
 
-function value=subject_marginal_loglik(zeta,offset,ls,lw,mask)
+function value=subject_marginal_loglik(zeta,offset,ls,lw,mask,modified)
 % Observed mixture log likelihood, with w/omega integrated and sum(lw) removed.
 assert(isequal(size(offset),size(ls),size(lw),size(mask))&&size(offset,2)==numel(zeta));
 psi=offset+zeta(:)';ps=psi(mask);lr=ls(mask)-lw(mask);
 sp=@(v)max(v,0)+log1p(exp(-abs(v)));
-value=sum(sp(ps+lr)-sp(ps));
+terms=sp(ps+lr)-sp(ps);
+if modified && max(ps)>2^16
+    % Avoid cancellation between two large positive softplus arguments.
+    hit=ps>2^16 & ps+lr>0;
+    terms(hit)=lr(hit)+log1p(exp(-(ps(hit)+lr(hit))))-log1p(exp(-ps(hit)));
+end
+value=sum(terms);
 end
 
-function [rho,evals]=logvariance_slice(rngs,rho,target)
-% Unbounded stepping-out + shrinkage, fixed width 1. No tuning or clipping.
+function [rho,evals]=logvariance_slice(rngs,rho,target,limited)
+% Unit width. Only the modified warmup limits expansion (not variance support).
 width=1;evals=1;level=target(rho)+log(rand(rngs));assert(isfinite(level));
 left=rho-width*rand(rngs);right=left+width;
-while target(left)>level
+J=Inf; K=Inf;
+if limited, J=floor(8*rand(rngs)); K=7-J; end
+while J>0 && target(left)>level
+    J=J-1;
     left=left-width;evals=evals+1;assert(evals<10000,'HBCM:SliceBudget','No silent fallback');
 end
 evals=evals+1;
-while target(right)>level
+while K>0 && target(right)>level
+    K=K-1;
     right=right+width;evals=evals+1;assert(evals<10000,'HBCM:SliceBudget','No silent fallback');
 end
 evals=evals+1;

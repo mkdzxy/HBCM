@@ -28,6 +28,9 @@ methods
         addParameter(p,'CollapsedGPHyper',true,@(v)islogical(v)&&isscalar(v));
         addParameter(p,'HyperStep',[1.2 .7],@(v)isnumeric(v)&&numel(v)==2&&all(isfinite(v))&&all(v>0));
         addParameter(p,'FusedKernel',true,@(v)islogical(v)&&isscalar(v));
+        % Options for the dynamical simulations in Supplementary Section S8.
+        addParameter(p,'VarianceScales',[1 1],@(v)isnumeric(v)&&numel(v)==2&&all(isfinite(v(:))&v(:)>0));
+        addParameter(p,'ModifiedWarmup',false,@(v)islogical(v)&&isscalar(v));
         parse(p,varargin{:}); c=p.Results;
         % Preserve the arithmetic used for each dataset in the paper.
         if c.FusedKernel
@@ -67,7 +70,7 @@ methods
         % Effective constructor priors in R1, not the optional setter's S-dependent rule.
         c.prior=struct('mu0',0,'s0',2,'a_gamma',2,'b_gamma',1, ...
             'a_eta',5,'b_eta',1,'a_zeta',5,'b_zeta',1, ...
-            'a_alpha',10,'b_alpha',.2,'a_s',1,'b_s',1,'a_w',1,'b_w',1, ...
+            'a_alpha',10,'b_alpha',.2,'a_s',1,'b_s',c.VarianceScales(2),'a_w',1,'b_w',c.VarianceScales(1), ...
             'a_f',2.5,'b_f',.15,'ell',[1,8,3.5,1.2]);
         if isempty(c.NInducing)
             avg=(N*(N-1)/2)/(max(network)*(max(network)+1)/2)*S;
@@ -137,7 +140,7 @@ methods
         st.eta=q./prec+randn(rngs,d.E,1)./sqrt(prec);
         % Marginalize w/omega for noncentered zeta/variance moves, then restore
         % both before downstream augmented updates. The prior is unchanged.
-        st=cost_subject_update(rngs,d,st,obj.knots,obj.config,cache);
+        st=cost_subject_update(rngs,d,st,obj.knots,obj.config,cache,obj.iteration+1);
         for b=1:d.B
             r=d.rows{b};st.eta_var(b)=r2_ig(rngs,h.a_eta+numel(r)/2,h.b_eta+.5*sum(st.eta(r).^2),obj.config.Upper);
         end

@@ -24,9 +24,19 @@ On Apple Silicon, you can build with `sh build_macos.sh /Applications/MATLAB_R20
 | Table 1 · HBCM and GNN AUCs | `hbcm_benchmark` | `python analysis/benchmark.py --gnn` |
 | Figures 3–5 · regional and network summaries, variance shares and topic correlations | `hbcm_human` | — |
 | Held-out prediction · both reference models and SC exchange | `hbcm_holdout` | `python analysis/holdout.py` |
-| Figure 2 · check panel statistics from the 27 configurations in the paper’s supplement | — | `python analysis/figure2.py Supplementary_Data.zip` |
+| Figure 2 · original panels | `run_dynamics('original')` | `python analysis/figure2.py --fits original` |
+| Section S8 · revised Figure 2 fits | `run_dynamics('revised')` | `python analysis/figure2.py --fits revised` |
+| Stable linear OU · first run `python analysis/stable_ou.py` | `run_dynamics('ou')` | `python analysis/stable_ou.py --score` |
 
-Run MATLAB first where listed. Omit `--gnn` to score HBCM alone. The full fits are long runs. Figure 2 uses supplied summaries and does not rerun the physiological simulations.
+Omit `--gnn` to score HBCM alone. Full fits are long runs.
+
+### Dynamical simulations
+
+Figure 2 needs Signal Processing Toolbox. `run_dynamics('inputs')` generates 20 BOLD datasets for 27 fits. Panel D reuses one dataset across eight priors. The saved random streams separate simulation from fitting. To try one configuration, use `run_dynamics('inputs',1)` and then `run_dynamics('revised',1)`.
+
+Run `python analysis/figure2.py --check-inputs` to check available BOLD and OU inputs against the study. Completed files in `results/dynamics/` are reused. Use a fresh output folder if inputs change. For a quick check of published summaries, run `python analysis/figure2.py Supplementary_Data.zip`.
+
+Only the original fits require the [archived sampler](https://github.com/mkdzxy/HBCM/blob/ed7b2a8e0f9e9f9ffcfde92419c20a29a4de19d8/HierarchicalSpikeSlab_MCMC.m). A full Git clone supplies it locally. For a ZIP download, save that file in `results/dynamics/`. To score the earlier OU fits, run `run_dynamics('ou-original')` then `python analysis/stable_ou.py --score original`.
 
 ## Human data
 

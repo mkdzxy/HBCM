@@ -34,6 +34,14 @@ def effect(a, b):
     return (a.mean()-b.mean()) / np.sqrt(pooled)
 
 
+def decompose_step(rows, field, coverage):
+    # Section S7: mean C = nonempty fraction times conditional mean C.
+    q = np.asarray(coverage)
+    m = np.array([float(r[field]) for r in rows[8:10]]) / q  # G = 1 and 1.025
+    return dict(A_nonempty_term=(q[1]-q[0])*m.mean(),
+                A_conditional_term=(m[1]-m[0])*q.mean())
+
+
 def summarize(chain):
     # MATLAB upper-triangle order. Average over participants before comparing edges.
     j, i = np.tril_indices(50, -1)
@@ -66,24 +74,70 @@ def summarize(chain):
                          b_w=a["scales"][0], b_s=a["scales"][1], value=value))
     stats = panels(rows, "value")
     if chain:
-        # Decomposition at the observed G=1 to G=1.025 transition.
-        q = np.array(coverage[8:10])
-        m = np.array([r["value"] for r in rows[8:10]])/q
-        extra.update(A_nonempty_term=(q[1]-q[0])*m.mean(),
-                     A_conditional_term=(m[1]-m[0])*q.mean())
+        extra.update(decompose_step(rows, "value", coverage[8:10]))
     return rows, {**stats, **extra}
 
 
 def check_supplement(path):
     with zipfile.ZipFile(path) as z:
         def read(name):
-            return list(csv.DictReader(io.StringIO(z.read(name).decode("utf-8-sig"))))
-        rows = read("Figure2_Configurations.csv")
-        reference = {int(r["chain"]): r for r in read("Figure2_Panels.csv")}
-    assert len(rows) == len({r["configuration"] for r in rows}) == 27
-    for i, key in enumerate(["original", "chain1", "chain2"]):
+            filename = f"Figure2_{name}.csv"
+            if filename not in z.namelist():
+                raise ValueError(f"Missing {filename} in the supplementary data.")
+            with z.open(filename) as f:
+                return list(csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig")))
+
+        rows = read("Configurations")
+        summary = read("Panels")
+        connections = read("Connections")
+        people = read("Participants")
+        profiles = read("Profiles")
+
+    reference = {int(r["chain"]): r for r in summary}
+    if len(summary) != 2 or set(reference) != {1, 2}:
+        raise ValueError("Expected panel summaries for chains 1 and 2.")
+    if [r["configuration"] for r in rows] != [f"fig{k:02d}" for k in range(1, 28)]:
+        raise ValueError("Expected configurations fig01 to fig27 in plotting order.")
+    if [r["panel"] for r in rows] != ["A"] * 17 + ["B-C"] + ["D"] * 8 + ["E-F"]:
+        raise ValueError("Unexpected panel assignments.")
+    if (len(connections), len(people), len(profiles)) != (1225, 30, 60):
+        raise ValueError("Expected 1,225 connections, 30 participants and 60 regional profiles.")
+    if len({r["subject_id"] for r in people}) != 30:
+        raise ValueError("Duplicate participant IDs.")
+    np.testing.assert_allclose([float(r["G_panel_A"]) for r in rows[:17]], np.linspace(.8, 1.2, 17))
+    for i in (1, 2):
+        np.testing.assert_array_equal([int(r[f"seed{i}"]) for r in rows], 97000 + 10*np.arange(1, 28) + i)
+        key = f"chain{i}"
         print(key)
-        for label, value in panels(rows, key).items():
+        stats = panels(rows, key)
+        within, between = [
+            np.array([float(r[key]) for r in connections if r["connection_type"] == group])
+            for group in ("within", "between")
+        ]
+        if (within.size, between.size) != (288, 937):
+            raise ValueError("Unexpected within- or between-network connection count.")
+        stats["BC_d"] = effect(within, between)
+        np.testing.assert_allclose(within.mean() - between.mean(), stats["BC_within_minus_between"])
+
+        by_id = {r["subject_id"]: r for r in profiles if int(r["chain"]) == i}
+        if set(by_id) != {r["subject_id"] for r in people}:
+            raise ValueError(f"Participant IDs do not match the profiles for {key}.")
+        means = np.array([np.mean([float(by_id[r["subject_id"]][f"C_{j}"]) for j in range(1, 51)])
+                          for r in people])
+        np.testing.assert_allclose(means, [float(r[key + "_C"]) for r in people])
+        groups = np.array([int(r["true_group"]) for r in people])
+        np.testing.assert_array_equal(np.sort(groups), np.repeat([1, 2], 15))
+        weak = groups == 1
+        stats["EF_d"] = effect(means[~weak], means[weak])
+        stats["EF_weak_SD"] = means[weak].std(ddof=1)
+        clusters = np.array([int(r[key + "_cluster"]) for r in people])
+        stats["EF_in_sample_fraction"] = np.mean(clusters == groups)
+        np.testing.assert_allclose(means[~weak].mean() - means[weak].mean(), stats["EF_strong_minus_weak"])
+
+        stats.update(decompose_step(rows, key, [float(r[key + "_nonempty"]) for r in rows[8:10]]))
+        if set(stats) != set(reference[i]) - {"chain"}:
+            raise ValueError("Panel summary fields do not match the Figure 2 statistics.")
+        for label, value in stats.items():
             np.testing.assert_allclose(value, float(reference[i][label]), atol=1e-8)
             print(f"  {label} = {value:.7g}")
 
@@ -120,7 +174,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("supplement", nargs="?", help="Supplementary_Data.zip")
-    source.add_argument("--fits", choices=["original", "revised"])
+    source.add_argument("--fits", choices=["original", "revised"],
+                        help="revised: both Figure 2 chains, original: legacy comparison only")
     source.add_argument("--check-inputs", action="store_true", help="compare available inputs to the study")
     args = parser.parse_args()
     if args.check_inputs:

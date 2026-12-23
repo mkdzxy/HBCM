@@ -24,19 +24,18 @@ On Apple Silicon, you can build with `sh build_macos.sh /Applications/MATLAB_R20
 | Table 1 · HBCM and GNN AUCs | `hbcm_benchmark` | `python analysis/benchmark.py --gnn` |
 | Figures 3–5 · regional and network summaries, variance shares and topic correlations | `hbcm_human` | — |
 | Held-out prediction · both reference models and SC exchange | `hbcm_holdout` | `python analysis/holdout.py` |
-| Figure 2 · original panels | `run_dynamics('original')` | `python analysis/figure2.py --fits original` |
-| Section S8 · revised Figure 2 fits | `run_dynamics('revised')` | `python analysis/figure2.py --fits revised` |
+| Figure 2 · chain 1 shown, both chains in Section S7 | `run_dynamics('revised')` | `python analysis/figure2.py --fits revised` |
 | Stable linear OU · first run `python analysis/stable_ou.py` | `run_dynamics('ou')` | `python analysis/stable_ou.py --score` |
 
 Omit `--gnn` to score HBCM alone. Full fits are long runs.
 
 ### Dynamical simulations
 
-Figure 2 needs Signal Processing Toolbox. `run_dynamics('inputs')` generates 20 BOLD datasets for 27 fits. Panel D reuses one dataset across eight priors. The saved random streams separate simulation from fitting. To try one configuration, use `run_dynamics('inputs',1)` and then `run_dynamics('revised',1)`.
+**Check or redraw Figure 2 without fitting.** Run `python analysis/figure2.py /path/to/Supplementary_Data.zip` to recompute panel statistics for both chains from the five Figure 2 CSV files. To draw panels A–F from chain 1, extract the supplement and run `Rscript Figure2.R` in the extracted directory. This writes `Figure_2.pdf` and requires ggplot2, dplyr, patchwork and scales.
 
-Run `python analysis/figure2.py --check-inputs` to check available BOLD and OU inputs against the study. Completed files in `results/dynamics/` are reused. Use a fresh output folder if inputs change. For a quick check of published summaries, run `python analysis/figure2.py Supplementary_Data.zip`.
+**Run the simulations.** The MATLAB command above uses the main sampler for all 27 configurations, with two chains each. It generates 20 BOLD datasets (Signal Processing Toolbox required). Panel D reuses one dataset across eight prior settings. To check the inputs before fitting, run `run_dynamics('inputs')` and then `python analysis/figure2.py --check-inputs` in the shell. This checks available datasets, including the separate OU input if present.
 
-Only the original fits require the [archived sampler](https://github.com/mkdzxy/HBCM/blob/ed7b2a8e0f9e9f9ffcfde92419c20a29a4de19d8/HierarchicalSpikeSlab_MCMC.m). A full Git clone supplies it locally. For a ZIP download, save that file in `results/dynamics/`. To score the earlier OU fits, run `run_dynamics('ou-original')` then `python analysis/stable_ou.py --score original`.
+For a single configuration, try `run_dynamics('revised',1)`. The `--fits revised` command needs all 27 configurations. Completed files in `results/dynamics/` are reused, so start with a fresh output directory if inputs change.
 
 ## Human data
 
@@ -50,6 +49,6 @@ hbcm_preprocess
 
 With an existing study input, call `hbcm_human('path/to/processed_data.mat')` or `hbcm_holdout('path/to/processed_data.mat')` directly.
 
-Keep `results/` private. The primary fits write separate folders for seeds 97001 and 97002. In `region.csv`, **N** is the selected count, **P** the selected fraction and **C** the regional coupling index. `network.csv` reports network medians. Figure 5 uses the tied ranks of 25 NeuroSynth topic maps in study ROI order.
+Keep `results/` private. The primary fits write separate folders for seeds 97001 and 97002. In `region.csv`, **N** is the selected count, **P** the selected fraction and **C** the regional coupling index. `network.csv` reports network medians. Figure 5 uses the tied ranks of 25 Neurosynth topic maps in study ROI order.
 
 For chain diagnostics, install h5py and ArviZ 0.22 and run `python diagnose.py results/97001/chain.mat results/97002/chain.mat > results/checks.csv`. Compare chains separately because some parameters failed convergence checks. Numerical libraries can affect individual trajectories.

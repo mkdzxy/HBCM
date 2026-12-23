@@ -1,5 +1,6 @@
 function run_dynamics(mode,cases)
-% From the repository root, choose 'inputs', 'original', 'revised', 'ou' or 'ou-original'.
+% Figure 2: run_dynamics('revised') fits both chains. 'inputs' generates data only.
+% Stable linear simulation: run_dynamics('ou').
 % Optional case numbers: A 1:17, B-C 18, D 19:26, E-F 27.
 if nargin<2, cases=1:27; end
 assert(ismember(string(mode),["inputs","original","revised","ou","ou-original"]));
@@ -15,7 +16,7 @@ if endsWith(mode,'original')
     if ~isfile(file)
         cmd='git cat-file blob 4ac478ad0e39359db81234f238f717f1abd7eee3';
         [status,code]=system(cmd);
-        assert(status==0,'Original analysis requires a full Git clone or the archived class (README).');
+        assert(status==0,'Legacy mode requires a full Git clone containing the archived class.');
         fid=fopen(file,'w','n','UTF-8'); assert(fid>=0);
         fprintf(fid,'%s',code); fclose(fid);
     end
@@ -68,7 +69,7 @@ end
 end
 
 function original(a,k,scales,out)
-% The paper retains the approximate fits in the figure itself.
+% Optional legacy comparison only. All Figure 2 panels use chain 1 of the main fit.
 state=a.finish;
 if k>=20 && k<=26
     streams=load(fullfile(fileparts(mfilename('fullpath')),'dynamics','streams.mat'),'afterFit');

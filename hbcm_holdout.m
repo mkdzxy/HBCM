@@ -3,7 +3,7 @@ function hbcm_holdout(file)
 if nargin<1
     file = fullfile('processed_data_391roi_yeo17networks_standard','processed_data.mat');
 end
-a = load(file,'z_data','x_data','network_assignment_reordered');
+a = load(file,'z_data','x_data','network_assignment_reordered','roi_coords');
 assert(isequal(size(a.z_data),[136 378 378]));
 old = maxNumCompThreads(1);
 cleanup = onCleanup(@()maxNumCompThreads(old));
@@ -14,6 +14,9 @@ ids = floor(((1:24)-.5)*136/24)+1;
 net = a.network_assignment_reordered(:);
 [i,j] = find(triu(true(numel(net),numel(net)),1));
 [~,~,group] = unique(sort([net(i),net(j)],2),'rows');
+assert(isequal(size(a.roi_coords),[378 3]) && all(isfinite(a.roi_coords(:))), ...
+    'Expected MNI centroids in study ROI order.');
+coords = double(a.roi_coords);
 ix = sub2ind([numel(net),numel(net)],i,j);
 x = reshape((a.x_data+permute(a.x_data,[1 3 2]))/2,136,[]);
 z = reshape((a.z_data+permute(a.z_data,[1 3 2]))/2,136,[]);
@@ -25,9 +28,14 @@ if isfile(pairs)
     prev = load(pairs);
     assert(isequal(prev.ids,ids) && isequal(prev.group,group) && isequal(prev.mask,mask) ...
         && isequaln(prev.x,x) && isequaln(prev.z,z),'Use a fresh folder for different inputs.');
+    if ~isfield(prev,'coords')
+        save(pairs,'coords','-append');
+    else
+        assert(isequal(prev.coords,coords),'Centroids differ. Use a fresh folder.');
+    end
     clear prev
 else
-    save(pairs,'ids','group','mask','x','z','-v7');
+    save(pairs,'ids','group','mask','x','z','coords','-v7');
 end
 clear x z
 for seed = [94001 94002]

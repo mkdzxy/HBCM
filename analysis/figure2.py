@@ -50,6 +50,8 @@ def summarize(chain):
         seed = 97000+10*k+chain if chain else 0
         key = f"fig{k:02d}"
         a = loadmat(ROOT / f"{key}_{seed or 'original'}.mat", simplify_cells=True)
+        if chain and not np.array_equal(a.get("schedule"), [15000, 5000, 5, 150, int(k >= 8)]):
+            raise ValueError(f"Unverified sampling schedule for {key}, seed {seed}")
         c, p = a["C"], a["rho"]
         assert a["k"] == k and a["seed"] == seed and c.shape == (50, 30)
         assert p.shape == (1225, 30) and np.isfinite(c).all() and np.all((p >= 0) & (p <= 1))

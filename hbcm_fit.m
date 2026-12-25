@@ -1,4 +1,4 @@
-function result = hbcm_fit(z,x,network,seed,iterations,burn,thin,knots)
+function result = hbcm_fit(z,x,network,seed,iterations,burn,thin,knots,coords)
 % Run one corrected chain. Use explicit lengths to avoid accidental large runs.
 % Inputs are participant x region x region, Fisher FC first, log SC second.
 % Keep the two fits separate. Use hbcm_demo for a small regression test.
@@ -14,6 +14,9 @@ assert(isfinite(epsilon) && epsilon>0,'FC has zero or invalid scale.');
 model = HBCMChain(z,x,network,'Seed',seed,'NInducing',knots);
 d = model.data;
 T = (iterations-burn)/thin;
+% Supplying study coordinates enables the human-data sensitivity summaries.
+regionalChecks=nargin>=9 && ~isempty(coords);
+if regionalChecks, update=hbcm_regions(d,epsilon,T,coords); end
 counts = zeros(d.N,d.S);
 fit = counts;
 allocation = zeros(size(d.mask));
@@ -30,6 +33,9 @@ for iter = 1:iterations
     counts = counts + regional.selected_count;
     fit = fit + regional.regional_index;
     allocation = allocation + st.w;
+    if regionalChecks
+        extra = update((iter-burn)/thin,pred,st.w,regional,allocation);
+    end
 end
 % The FC floor restricts regional reporting only. Preserve missing edges as NaN.
 rho = allocation/T;
@@ -39,6 +45,7 @@ if any(available(:)==0)
     warning('HBCM:Coverage','Empty reporting sets. P is undefined for affected regions.');
 end
 N = mean(counts/T,2);
+if regionalChecks, result = extra; end
 result.Pis = (counts/T)./available;
 P = mean(result.Pis,2);
 C = mean(fit/T,2);

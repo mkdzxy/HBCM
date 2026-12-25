@@ -90,7 +90,7 @@ r=m.getResults();
 C=r.region_coupling_strength.coupling_strength;
 W=reshape(r.w_indicators_mean,n*n,30);
 rho=W(triu(true(n),1),:);
-saveFit(out,k,seed,network,C,rho,scales,NaN);
+saveFit(out,k,seed,network,C,rho,scales,NaN,[],[]);
 end
 
 function revised(a,k,scales,folder)
@@ -102,17 +102,35 @@ else
     key=sprintf('fig%02d',k); seeds=97000+10*k+(1:2);
 end
 epsilon=.01*std(a.z(:),0);
+% Record the schedule and inputs so an incompatible fit cannot be reused.
+steps=15000; burn=5000; thin=5; knots=150; limited=k>=8;
+schedule=[steps burn thin knots limited];
+digest=java.security.MessageDigest.getInstance('SHA-256');
+for v={a.x,a.z,a.network}
+    digest.update(typecast(double(v{1}(:)),'int8'));
+end
+inputHash=digest.digest();
 for seed=seeds
     out=fullfile(folder,sprintf('%s_%d.mat',key,seed));
-    if isfile(out), continue; end
-    model=HBCMChain(a.z,a.x,a.network,'Seed',seed,'NInducing',150, ...
-        'FilterSC',false,'FusedKernel',false,'VarianceScales',scales,'ModifiedWarmup',k>=8);
+    if isfile(out)
+        cached=load(out);
+        assert(all(isfield(cached,{'schedule','inputHash','scales','k','seed','C','rho','empty','cluster'})) && ...
+            isequal(cached.schedule,schedule) && ...
+            isequal(size(cached.C),[numel(a.network),30]) && ...
+            isequal(size(cached.rho),[nchoosek(numel(a.network),2),30]) && ...
+            isequal(cached.inputHash,inputHash) && isequal(cached.scales,scales) && ...
+            cached.k==k && cached.seed==seed, ...
+            'Incompatible or unverified fit: %s. Use a fresh results folder.',out);
+        continue
+    end
+    model=HBCMChain(a.z,a.x,a.network,'Seed',seed,'NInducing',knots, ...
+        'FilterSC',false,'FusedKernel',false,'VarianceScales',scales,'ModifiedWarmup',limited);
     d=model.data; assert(all(d.mask(:)));
     C=zeros(d.N,d.S); rho=zeros(d.E,d.S); empty=0;
-    for iter=1:15000
+    for iter=1:steps
         model.sweep();
         if mod(iter,1000)==0, fprintf('%s %d: %d/15000\n',key,seed,iter); end
-        if iter<=5000 || mod(iter,5)~=0, continue; end
+        if iter<=burn || mod(iter-burn,thin)~=0, continue; end
         st=model.state;
         rho=rho+st.w;
         [~,pred]=cost_predict_state(model,st);
@@ -120,11 +138,12 @@ for seed=seeds
         C=C+regions.regional_index;
         empty=empty+nnz(~regions.selection_defined);
     end
-    saveFit(out,k,seed,a.network,C/2000,rho/2000,scales,empty/(2000*d.N*d.S));
+    n=(steps-burn)/thin;
+    saveFit(out,k,seed,a.network,C/n,rho/n,scales,empty/(n*d.N*d.S),schedule,inputHash);
 end
 end
 
-function saveFit(out,k,seed,network,C,rho,scales,empty)
+function saveFit(out,k,seed,network,C,rho,scales,empty,schedule,inputHash)
 assert(all(isfinite(C(:))) && all(rho(:)>=0 & rho(:)<=1));
 cluster=[];
 if k==27
@@ -137,7 +156,7 @@ if k==27
     if nnz(cluster==labels)<15, cluster=3-cluster; end
 end
 tmp=[tempname(fileparts(out)) '.mat'];
-save(tmp,'k','seed','network','C','rho','scales','cluster','empty','-v7');
+save(tmp,'k','seed','network','C','rho','scales','cluster','empty','schedule','inputHash','-v7');
 movefile(tmp,out);
 end
 

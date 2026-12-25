@@ -31,7 +31,9 @@ Omit `--gnn` to score HBCM alone. Full fits are long runs.
 
 ### Dynamical simulations
 
-**Check or redraw Figure 2 without fitting.** Run `python analysis/figure2.py /path/to/Supplementary_Data.zip` to recompute panel statistics for both chains from the five Figure 2 CSV files. To draw panels A–F from chain 1, extract the supplement and run `Rscript Figure2.R` in the extracted directory. This writes `Figure_2.pdf` and requires ggplot2, dplyr, patchwork and scales.
+**Check Figure 2 without refitting.** From the repository root, run `python analysis/figure2.py /path/to/Supplementary_Data.zip` to verify panel statistics for both chains against the five Figure 2 CSV files.
+
+**Redraw Figure 2.** Extract `Supplementary_Data.zip` and run `Rscript /path/to/HBCM/analysis/Figure2.R` from the directory containing the CSV files. [Figure2.R](analysis/Figure2.R) is identical to the script in the supplement. It draws panels A–F from chain 1 and saves `Figure_2.pdf` in the working directory. Required R packages are ggplot2, dplyr, patchwork and scales.
 
 **Run the simulations.** The MATLAB command above uses the main sampler for all 27 configurations, with two chains each. It generates 20 BOLD datasets (Signal Processing Toolbox required). Panel D reuses one dataset across eight prior settings. To check the inputs before fitting, run `run_dynamics('inputs')` and then `python analysis/figure2.py --check-inputs` in the shell. This checks available datasets, including the separate OU input if present.
 
